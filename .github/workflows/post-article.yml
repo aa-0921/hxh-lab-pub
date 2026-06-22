@@ -1,0 +1,47 @@
+name: Post Article to Blogger
+
+on:
+  schedule:
+    - cron: '0 1 * * 2,5'  # 毎週火・金 10:00 JST
+  workflow_dispatch:         # 手動実行
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout public repo
+        uses: actions/checkout@v4
+
+      - name: Clone private repo
+        env:
+          PAT: ${{ secrets.PAT_PRIV_REPO }}
+        run: |
+          git clone https://x-access-token:${PAT}@github.com/aa-0921/hxh-lab-priv.git priv
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r priv/requirements.txt
+
+      - name: Post article
+        env:
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+        run: python priv/scripts/post_to_blogger.py
+
+      - name: Push posted articles back to private repo
+        env:
+          PAT: ${{ secrets.PAT_PRIV_REPO }}
+        run: |
+          cd priv
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git remote set-url origin https://x-access-token:${PAT}@github.com/aa-0921/hxh-lab-priv.git
+          git add articles/
+          git diff --staged --quiet || (git commit -m "chore: mark articles as posted" && git pull --rebase --autostash && git push)
